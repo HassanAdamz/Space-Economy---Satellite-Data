@@ -7,6 +7,9 @@
 (define-constant err-voting-closed (err u105))
 (define-constant err-already-voted (err u106))
 (define-constant err-not-authorized (err u107))
+(define-constant err-rental-expired (err u108))
+(define-constant err-rental-active (err u109))
+(define-constant err-not-renter (err u110))
 
 (define-data-var next-satellite-id uint u1)
 (define-data-var next-asteroid-id uint u1)
@@ -14,6 +17,8 @@
 (define-data-var next-proposal-id uint u1)
 (define-data-var governance-token-supply uint u1000000)
 (define-data-var debris-reward-pool uint u10000)
+(define-data-var next-rental-id uint u1)
+(define-data-var rental-marketplace-fee uint u50)
 
 (define-map satellite-records
   uint
@@ -72,6 +77,22 @@
 (define-map satellite-verifiers {satellite-id: uint, verifier: principal} bool)
 (define-map authorized-satellites principal bool)
 
+(define-map satellite-rentals
+  uint
+  {
+    satellite-operator: principal,
+    renter: (optional principal),
+    hourly-rate: uint,
+    start-block: uint,
+    end-block: uint,
+    total-cost: uint,
+    status: (string-ascii 20),
+    deposit: uint
+  }
+)
+
+(define-map active-satellite-rentals principal uint)
+
 (define-read-only (get-satellite-record (satellite-id uint))
   (map-get? satellite-records satellite-id)
 )
@@ -98,6 +119,23 @@
 
 (define-read-only (is-authorized-satellite (satellite principal))
   (default-to false (map-get? authorized-satellites satellite))
+)
+
+(define-read-only (get-satellite-rental (rental-id uint))
+  (map-get? satellite-rentals rental-id)
+)
+
+(define-read-only (get-active-rental (satellite-operator principal))
+  (map-get? active-satellite-rentals satellite-operator)
+)
+
+(define-read-only (is-rental-active (rental-id uint))
+  (match (map-get? satellite-rentals rental-id)
+    rental (and 
+      (>= stacks-block-height (get start-block rental))
+      (< stacks-block-height (get end-block rental))
+      (is-eq (get status rental) "active"))
+    false)
 )
 
 (define-public (authorize-satellite (satellite principal))
@@ -309,6 +347,107 @@
   )
 )
 
+(define-public (create-satellite-rental (hourly-rate uint) (duration-hours uint))
+  (let ((rental-id (var-get next-rental-id))
+        (duration-blocks (* duration-hours u10))
+        (required-deposit (* hourly-rate duration-hours u2)))
+    (begin
+      (asserts! (is-authorized-satellite tx-sender) err-not-authorized)
+      (asserts! (is-none (map-get? active-satellite-rentals tx-sender)) err-rental-active)
+      (asserts! (>= (get-user-balance tx-sender) required-deposit) err-insufficient-funds)
+      (map-set user-balances tx-sender (- (get-user-balance tx-sender) required-deposit))
+      (map-set satellite-rentals rental-id
+        {
+          satellite-operator: tx-sender,
+          renter: none,
+          hourly-rate: hourly-rate,
+          start-block: u0,
+          end-block: u0,
+          total-cost: (* hourly-rate duration-hours),
+          status: "available",
+          deposit: required-deposit
+        }
+      )
+      (map-set active-satellite-rentals tx-sender rental-id)
+      (var-set next-rental-id (+ rental-id u1))
+      (ok rental-id)
+    )
+  )
+)
+
+(define-public (rent-satellite (rental-id uint))
+  (let ((rental (unwrap! (map-get? satellite-rentals rental-id) err-not-found))
+        (total-payment (+ (get total-cost rental) (var-get rental-marketplace-fee))))
+    (begin
+      (asserts! (is-eq (get status rental) "available") err-rental-active)
+      (asserts! (>= (get-user-balance tx-sender) total-payment) err-insufficient-funds)
+      (asserts! (not (is-eq (get satellite-operator rental) tx-sender)) err-not-authorized)
+      (map-set user-balances tx-sender (- (get-user-balance tx-sender) total-payment))
+      (map-set satellite-rentals rental-id
+        (merge rental {
+          renter: (some tx-sender),
+          start-block: stacks-block-height,
+          end-block: (+ stacks-block-height (/ (get total-cost rental) (get hourly-rate rental)) u10),
+          status: "active"
+        })
+      )
+      (ok rental-id)
+    )
+  )
+)
+
+(define-public (end-satellite-rental (rental-id uint))
+  (let ((rental (unwrap! (map-get? satellite-rentals rental-id) err-not-found)))
+    (begin
+      (asserts! (or (is-eq tx-sender (get satellite-operator rental)) 
+                    (is-eq (some tx-sender) (get renter rental))) err-not-authorized)
+      (asserts! (is-eq (get status rental) "active") err-not-found)
+      (map-set satellite-rentals rental-id (merge rental {status: "completed"}))
+      (map-delete active-satellite-rentals (get satellite-operator rental))
+      (map-set user-balances (get satellite-operator rental)
+        (+ (get-user-balance (get satellite-operator rental)) 
+           (+ (get total-cost rental) (get deposit rental))))
+      (ok true)
+    )
+  )
+)
+
+(define-public (cancel-satellite-rental (rental-id uint))
+  (let ((rental (unwrap! (map-get? satellite-rentals rental-id) err-not-found)))
+    (begin
+      (asserts! (is-eq tx-sender (get satellite-operator rental)) err-not-authorized)
+      (asserts! (is-eq (get status rental) "available") err-rental-active)
+      (map-set satellite-rentals rental-id (merge rental {status: "cancelled"}))
+      (map-delete active-satellite-rentals tx-sender)
+      (map-set user-balances tx-sender (+ (get-user-balance tx-sender) (get deposit rental)))
+      (ok true)
+    )
+  )
+)
+
+(define-public (submit-rental-satellite-data 
+  (rental-id uint) (lat int) (lng int) (altitude uint) (data-hash (buff 32)))
+  (let ((rental (unwrap! (map-get? satellite-rentals rental-id) err-not-found))
+        (satellite-id (var-get next-satellite-id)))
+    (begin
+      (asserts! (is-eq (some tx-sender) (get renter rental)) err-not-renter)
+      (asserts! (is-rental-active rental-id) err-rental-expired)
+      (map-set satellite-records satellite-id
+        {
+          owner: tx-sender,
+          timestamp: stacks-block-height,
+          location: {lat: lat, lng: lng, altitude: altitude},
+          data-hash: data-hash,
+          verified: false,
+          verification-count: u0
+        }
+      )
+      (var-set next-satellite-id (+ satellite-id u1))
+      (ok satellite-id)
+    )
+  )
+)
+
 (define-read-only (get-contract-stats)
   {
     total-satellites: (- (var-get next-satellite-id) u1),
@@ -316,6 +455,8 @@
     total-debris-reports: (- (var-get next-debris-id) u1),
     total-proposals: (- (var-get next-proposal-id) u1),
     remaining-token-supply: (var-get governance-token-supply),
-    debris-reward-pool: (var-get debris-reward-pool)
+    debris-reward-pool: (var-get debris-reward-pool),
+    total-rentals: (- (var-get next-rental-id) u1),
+    rental-marketplace-fee: (var-get rental-marketplace-fee)
   }
 )

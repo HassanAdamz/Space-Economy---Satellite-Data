@@ -19,6 +19,12 @@ A decentralized platform for satellite data verification and transparent space r
 - Verification-based reward system
 - Threat-level based compensation structure
 
+### 🏪 Satellite Rental Marketplace
+- Decentralized satellite rental system with hourly rates
+- Time-based access controls and automated rental management
+- Deposit-secured rental agreements with marketplace fees
+- Rental-based data submission for temporary satellite access
+
 ## 🔧 Usage
 
 ### Satellite Data Management
@@ -73,6 +79,29 @@ A decentralized platform for satellite data verification and transparent space r
 (contract-call? .space-economy verify-debris-report u1)
 ```
 
+### Satellite Rental Marketplace
+
+**Create Satellite Rental:**
+```clarity
+(contract-call? .space-economy create-satellite-rental u100 u24)
+```
+
+**Rent Satellite:**
+```clarity
+(contract-call? .space-economy rent-satellite u1)
+```
+
+**Submit Rental Data:**
+```clarity
+(contract-call? .space-economy submit-rental-satellite-data 
+  u1 40123456 -74123456 u400000 0x1234567890abcdef...)
+```
+
+**End Rental:**
+```clarity
+(contract-call? .space-economy end-satellite-rental u1)
+```
+
 ### Token Management
 
 **Mint Governance Tokens:**
@@ -122,8 +151,9 @@ npm run test:report
 
 - **🛰️ Satellite Operators:** Secure data submission and verification
 - **⛏️ Mining Companies:** Transparent claim management and governance
-- **🔬 Researchers:** Access to verified space debris data
+- **🔬 Researchers:** Access to verified space debris data and rental satellites
 - **🏛️ Governance:** Community-driven space resource allocation
+- **🏢 Small Organizations:** Cost-effective satellite access through rentals
 
 ## 📋 Contract Functions
 
@@ -133,6 +163,9 @@ npm run test:report
 - `get-debris-report`
 - `get-governance-proposal`
 - `get-user-balance`
+- `get-satellite-rental`
+- `get-active-rental`
+- `is-rental-active`
 - `get-contract-stats`
 
 ### Public Functions
@@ -145,6 +178,11 @@ npm run test:report
 - `create-governance-proposal`
 - `vote-on-proposal`
 - `execute-proposal`
+- `create-satellite-rental`
+- `rent-satellite`
+- `end-satellite-rental`
+- `cancel-satellite-rental`
+- `submit-rental-satellite-data`
 - `mint-governance-tokens`
 - `fund-debris-pool`
 - `transfer-tokens`
