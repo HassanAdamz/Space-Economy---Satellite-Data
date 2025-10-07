@@ -1,4 +1,4 @@
-# 🚀 Space Economy & Satellite Data Platform
+#  Space Economy & Satellite Data Platform
 
 A decentralized platform for satellite data verification and transparent space resource management built on Stacks blockchain.
 
@@ -24,6 +24,12 @@ A decentralized platform for satellite data verification and transparent space r
 - Time-based access controls and automated rental management
 - Deposit-secured rental agreements with marketplace fees
 - Rental-based data submission for temporary satellite access
+
+### 📊 Satellite Data Auction System
+- Decentralized marketplace for auctioning verified satellite data
+- Competitive bidding mechanism with automatic refunds for outbid participants
+- Time-limited auctions with winner receiving exclusive data access
+- Seller receives payment upon successful auction completion
 
 ## 🔧 Usage
 
@@ -102,6 +108,23 @@ A decentralized platform for satellite data verification and transparent space r
 (contract-call? .space-economy end-satellite-rental u1)
 ```
 
+### Satellite Data Auction System
+
+**Create Auction:**
+```clarity
+(contract-call? .space-economy create-satellite-auction u1 u1000 u1440)
+```
+
+**Place Bid:**
+```clarity
+(contract-call? .space-economy place-bid u1 u1500)
+```
+
+**End Auction:**
+```clarity
+(contract-call? .space-economy end-auction u1)
+```
+
 ### Token Management
 
 **Mint Governance Tokens:**
@@ -146,6 +169,7 @@ npm run test:report
 - Multi-signature verification requirements
 - Time-locked governance voting
 - Reward pool management
+- Auction-based data access with automatic bid refunds
 
 ## 🌍 Use Cases
 
@@ -154,6 +178,7 @@ npm run test:report
 - **🔬 Researchers:** Access to verified space debris data and rental satellites
 - **🏛️ Governance:** Community-driven space resource allocation
 - **🏢 Small Organizations:** Cost-effective satellite access through rentals
+- **📊 Data Traders:** Monetize satellite data through competitive auctions
 
 ## 📋 Contract Functions
 
@@ -166,6 +191,8 @@ npm run test:report
 - `get-satellite-rental`
 - `get-active-rental`
 - `is-rental-active`
+- `get-satellite-auction`
+- `has-data-access`
 - `get-contract-stats`
 
 ### Public Functions
@@ -183,6 +210,9 @@ npm run test:report
 - `end-satellite-rental`
 - `cancel-satellite-rental`
 - `submit-rental-satellite-data`
+- `create-satellite-auction`
+- `place-bid`
+- `end-auction`
 - `mint-governance-tokens`
 - `fund-debris-pool`
 - `transfer-tokens`
@@ -194,3 +224,4 @@ npm run test:report
 3. Mint initial governance tokens
 4. Fund the debris reward pool
 5. Start submitting data and making claims!
+6. Create auctions for verified satellite data to enable marketplace trading

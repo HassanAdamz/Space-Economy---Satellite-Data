@@ -19,6 +19,8 @@
 (define-data-var debris-reward-pool uint u10000)
 (define-data-var next-rental-id uint u1)
 (define-data-var rental-marketplace-fee uint u50)
+(define-data-var next-auction-id uint u1)
+(define-constant err-auction-not-found (err u111))
 
 (define-map satellite-records
   uint
@@ -92,6 +94,8 @@
 )
 
 (define-map active-satellite-rentals principal uint)
+(define-map data-access {user: principal, satellite-id: uint} bool)
+(define-map satellite-auctions uint {satellite-id: uint, seller: principal, starting-price: uint, current-bid: uint, highest-bidder: (optional principal), end-block: uint, active: bool})
 
 (define-read-only (get-satellite-record (satellite-id uint))
   (map-get? satellite-records satellite-id)
@@ -127,6 +131,14 @@
 
 (define-read-only (get-active-rental (satellite-operator principal))
   (map-get? active-satellite-rentals satellite-operator)
+)
+
+(define-read-only (get-satellite-auction (auction-id uint))
+  (map-get? satellite-auctions auction-id)
+)
+
+(define-read-only (has-data-access (user principal) (satellite-id uint))
+  (default-to false (map-get? data-access {user: user, satellite-id: satellite-id}))
 )
 
 (define-read-only (is-rental-active (rental-id uint))
@@ -448,6 +460,75 @@
   )
 )
 
+(define-public (create-satellite-auction (satellite-id uint) (starting-price uint) (duration-blocks uint))
+  (let ((record (unwrap! (map-get? satellite-records satellite-id) err-not-found))
+        (auction-id (var-get next-auction-id))
+        (end-block (+ stacks-block-height duration-blocks)))
+    (begin
+      (asserts! (is-eq tx-sender (get owner record)) err-not-authorized)
+      (asserts! (get verified record) err-invalid-proposal)
+      (asserts! (> starting-price u0) err-insufficient-funds)
+      (map-set satellite-auctions auction-id
+        {
+          satellite-id: satellite-id,
+          seller: tx-sender,
+          starting-price: starting-price,
+          current-bid: starting-price,
+          highest-bidder: none,
+          end-block: end-block,
+          active: true
+        }
+      )
+      (var-set next-auction-id (+ auction-id u1))
+      (ok auction-id)
+    )
+  )
+)
+
+(define-public (place-bid (auction-id uint) (bid-amount uint))
+  (let ((auction (unwrap! (map-get? satellite-auctions auction-id) err-auction-not-found))
+        (previous-bidder (get highest-bidder auction)))
+    (begin
+      (asserts! (get active auction) err-voting-closed)
+      (asserts! (< stacks-block-height (get end-block auction)) err-voting-closed)
+      (asserts! (> bid-amount (get current-bid auction)) err-insufficient-funds)
+      (asserts! (>= (get-user-balance tx-sender) bid-amount) err-insufficient-funds)
+      (asserts! (not (is-eq (some tx-sender) previous-bidder)) err-already-voted)
+      (if (is-some previous-bidder)
+        (map-set user-balances (unwrap-panic previous-bidder) (+ (get-user-balance (unwrap-panic previous-bidder)) (get current-bid auction)))
+        true
+      )
+      (map-set user-balances tx-sender (- (get-user-balance tx-sender) bid-amount))
+      (map-set satellite-auctions auction-id
+        (merge auction {
+          current-bid: bid-amount,
+          highest-bidder: (some tx-sender)
+        })
+      )
+      (ok true)
+    )
+  )
+)
+
+(define-public (end-auction (auction-id uint))
+  (let ((auction (unwrap! (map-get? satellite-auctions auction-id) err-auction-not-found))
+        (winner (get highest-bidder auction)))
+    (begin
+      (asserts! (get active auction) err-already-exists)
+      (asserts! (>= stacks-block-height (get end-block auction)) err-voting-closed)
+      (map-set satellite-auctions auction-id (merge auction {active: false}))
+      (if (is-some winner)
+        (begin
+          (map-set user-balances (get seller auction) (+ (get-user-balance (get seller auction)) (get current-bid auction)))
+          (map-set data-access {user: (unwrap-panic winner), satellite-id: (get satellite-id auction)} true)
+        )
+        true
+      )
+      (ok true)
+    )
+  )
+)
+
 (define-read-only (get-contract-stats)
   {
     total-satellites: (- (var-get next-satellite-id) u1),
@@ -457,6 +538,7 @@
     remaining-token-supply: (var-get governance-token-supply),
     debris-reward-pool: (var-get debris-reward-pool),
     total-rentals: (- (var-get next-rental-id) u1),
-    rental-marketplace-fee: (var-get rental-marketplace-fee)
+    rental-marketplace-fee: (var-get rental-marketplace-fee),
+    total-auctions: (- (var-get next-auction-id) u1)
   }
 )
