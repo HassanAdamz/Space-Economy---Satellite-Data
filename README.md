@@ -178,6 +178,7 @@ npm run test:report
 - **🔬 Researchers:** Access to verified space debris data and rental satellites
 - **🏛️ Governance:** Community-driven space resource allocation
 - **🏢 Small Organizations:** Cost-effective satellite access through rentals
+- **📡 Data Consumers:** Access continuous satellite data streams via subscriptions
 - **📊 Data Traders:** Monetize satellite data through competitive auctions
 
 ## 📋 Contract Functions
@@ -193,6 +194,8 @@ npm run test:report
 - `is-rental-active`
 - `get-satellite-auction`
 - `has-data-access`
+- `get-data-subscription`
+- `is-subscription-active`
 - `get-contract-stats`
 
 ### Public Functions
@@ -214,6 +217,10 @@ npm run test:report
 - `place-bid`
 - `end-auction`
 - `mint-governance-tokens`
+- `create-data-subscription`
+- `subscribe-to-data`
+- `renew-subscription`
+- `cancel-subscription`
 - `fund-debris-pool`
 - `transfer-tokens`
 
@@ -224,4 +231,30 @@ npm run test:report
 3. Mint initial governance tokens
 4. Fund the debris reward pool
 5. Start submitting data and making claims!
+### Satellite Data Subscription Service
+
+**Create Subscription:**
+```clarity
+(contract-call? .space-economy create-data-subscription u1 u100 u1440)
+```
+
+**Subscribe to Data:**
+```clarity
+(contract-call? .space-economy subscribe-to-data u1)
+```
+
+**Renew Subscription:**
+```clarity
+(contract-call? .space-economy renew-subscription u1)
+```
+
+**Cancel Subscription:**
+```clarity
+(contract-call? .space-economy cancel-subscription u1)
+```
+### 🔄 Satellite Data Subscription Service
+- Flexible subscription-based access to satellite data streams
+- Automated recurring payments with customizable subscription tiers
+- Real-time data delivery with subscription management controls
+- Revenue sharing model for satellite operators and platform
 6. Create auctions for verified satellite data to enable marketplace trading

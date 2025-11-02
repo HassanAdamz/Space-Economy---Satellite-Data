@@ -20,6 +20,7 @@
 (define-data-var next-rental-id uint u1)
 (define-data-var rental-marketplace-fee uint u50)
 (define-data-var next-auction-id uint u1)
+(define-data-var next-subscription-id uint u1)
 (define-constant err-auction-not-found (err u111))
 
 (define-map satellite-records
@@ -96,6 +97,20 @@
 (define-map active-satellite-rentals principal uint)
 (define-map data-access {user: principal, satellite-id: uint} bool)
 (define-map satellite-auctions uint {satellite-id: uint, seller: principal, starting-price: uint, current-bid: uint, highest-bidder: (optional principal), end-block: uint, active: bool})
+(define-map data-subscriptions
+  uint
+  {
+    satellite-id: uint,
+    subscriber: (optional principal),
+    price-per-period: uint,
+    period-blocks: uint,
+    start-block: uint,
+    end-block: uint,
+    active: bool,
+    auto-renew: bool
+  }
+)
+(define-map user-subscriptions {user: principal, subscription-id: uint} bool)
 
 (define-read-only (get-satellite-record (satellite-id uint))
   (map-get? satellite-records satellite-id)
@@ -139,6 +154,19 @@
 
 (define-read-only (has-data-access (user principal) (satellite-id uint))
   (default-to false (map-get? data-access {user: user, satellite-id: satellite-id}))
+)
+
+(define-read-only (get-data-subscription (subscription-id uint))
+  (map-get? data-subscriptions subscription-id)
+)
+
+(define-read-only (is-subscription-active (subscription-id uint))
+  (match (map-get? data-subscriptions subscription-id)
+    subscription (and
+      (get active subscription)
+      (>= stacks-block-height (get start-block subscription))
+      (< stacks-block-height (get end-block subscription)))
+    false)
 )
 
 (define-read-only (is-rental-active (rental-id uint))
@@ -529,6 +557,83 @@
   )
 )
 
+(define-public (create-data-subscription (satellite-id uint) (price-per-period uint) (period-blocks uint))
+  (let ((subscription-id (var-get next-subscription-id)))
+    (begin
+      (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+      (map-set data-subscriptions subscription-id
+        {
+          satellite-id: satellite-id,
+          subscriber: none,
+          price-per-period: price-per-period,
+          period-blocks: period-blocks,
+          start-block: u0,
+          end-block: u0,
+          active: false,
+          auto-renew: false
+        }
+      )
+      (var-set next-subscription-id (+ subscription-id u1))
+      (ok subscription-id)
+    )
+  )
+)
+
+(define-public (subscribe-to-data (subscription-id uint))
+  (let ((subscription (unwrap! (map-get? data-subscriptions subscription-id) err-not-found))
+        (cost (get price-per-period subscription)))
+    (begin
+      (asserts! (>= (get-user-balance tx-sender) cost) err-insufficient-funds)
+      (asserts! (is-none (get subscriber subscription)) err-already-exists)
+      (map-set user-balances tx-sender (- (get-user-balance tx-sender) cost))
+      (map-set data-subscriptions subscription-id
+        (merge subscription {
+          subscriber: (some tx-sender),
+          start-block: stacks-block-height,
+          end-block: (+ stacks-block-height (get period-blocks subscription)),
+          active: true,
+          auto-renew: true
+        })
+      )
+      (map-set user-subscriptions {user: tx-sender, subscription-id: subscription-id} true)
+      (ok subscription-id)
+    )
+  )
+)
+
+(define-public (renew-subscription (subscription-id uint))
+  (let ((subscription (unwrap! (map-get? data-subscriptions subscription-id) err-not-found))
+        (cost (get price-per-period subscription)))
+    (begin
+      (asserts! (is-eq (some tx-sender) (get subscriber subscription)) err-not-authorized)
+      (asserts! (>= (get-user-balance tx-sender) cost) err-insufficient-funds)
+      (map-set user-balances tx-sender (- (get-user-balance tx-sender) cost))
+      (map-set data-subscriptions subscription-id
+        (merge subscription {
+          end-block: (+ (get end-block subscription) (get period-blocks subscription))
+        })
+      )
+      (ok subscription-id)
+    )
+  )
+)
+
+(define-public (cancel-subscription (subscription-id uint))
+  (let ((subscription (unwrap! (map-get? data-subscriptions subscription-id) err-not-found)))
+    (begin
+      (asserts! (is-eq (some tx-sender) (get subscriber subscription)) err-not-authorized)
+      (map-set data-subscriptions subscription-id
+        (merge subscription {
+          active: false,
+          auto-renew: false
+        })
+      )
+      (map-delete user-subscriptions {user: tx-sender, subscription-id: subscription-id})
+      (ok subscription-id)
+    )
+  )
+)
+
 (define-read-only (get-contract-stats)
   {
     total-satellites: (- (var-get next-satellite-id) u1),
@@ -539,6 +644,7 @@
     debris-reward-pool: (var-get debris-reward-pool),
     total-rentals: (- (var-get next-rental-id) u1),
     rental-marketplace-fee: (var-get rental-marketplace-fee),
-    total-auctions: (- (var-get next-auction-id) u1)
+    total-auctions: (- (var-get next-auction-id) u1),
+    total-subscriptions: (- (var-get next-subscription-id) u1)
   }
 )
