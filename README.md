@@ -258,3 +258,50 @@ npm run test:report
 - Real-time data delivery with subscription management controls
 - Revenue sharing model for satellite operators and platform
 6. Create auctions for verified satellite data to enable marketplace trading
+
+### 🧹 Debris Cleanup Bounty System
+- Decentralized bounty posting for space debris removal
+- Incentive-based cleanup missions linked to verified debris reports
+- Claim and completion tracking with reward distribution
+- Community-driven space sustainability initiatives
+
+**Create Debris Cleanup Bounty:**
+```clarity
+(contract-call? .space-economy create-debris-cleanup-bounty u1 u1000)
+```
+
+**Claim Bounty:**
+```clarity
+(contract-call? .space-economy claim-debris-cleanup-bounty u1)
+```
+
+**Complete Bounty:**
+```clarity
+(contract-call? .space-economy complete-debris-cleanup-bounty u1)
+```
+
+**Get Bounty Details:**
+```clarity
+(contract-call? .space-economy get-debris-cleanup-bounty u1)
+```
+
+### 📊 Updated Contract Stats
+View enhanced platform statistics including bounty counts:
+```clarity
+(contract-call? .space-economy get-contract-stats)
+```
+
+### 📋 Updated Contract Functions
+
+#### Read-Only Functions
+- `get-debris-cleanup-bounty`
+
+#### Public Functions
+- `create-debris-cleanup-bounty`
+- `claim-debris-cleanup-bounty`
+- `complete-debris-cleanup-bounty`
+
+### 🌍 Updated Use Cases
+- **🧹 Environmental Activists:** Post bounties for debris cleanup and track removal efforts
+- **🚀 Cleanup Specialists:** Claim bounties and earn rewards for successful missions
+- **🌍 Sustainability Advocates:** Participate in community-driven space conservation

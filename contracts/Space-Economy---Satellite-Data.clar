@@ -21,7 +21,9 @@
 (define-data-var rental-marketplace-fee uint u50)
 (define-data-var next-auction-id uint u1)
 (define-data-var next-subscription-id uint u1)
+(define-data-var next-bounty-id uint u1)
 (define-constant err-auction-not-found (err u111))
+(define-constant err-bounty-not-found (err u112))
 
 (define-map satellite-records
   uint
@@ -111,6 +113,16 @@
   }
 )
 (define-map user-subscriptions {user: principal, subscription-id: uint} bool)
+(define-map debris-cleanup-bounties
+  uint
+  {
+    poster: principal,
+    debris-id: uint,
+    bounty-amount: uint,
+    claimed-by: (optional principal),
+    completed: bool
+  }
+)
 
 (define-read-only (get-satellite-record (satellite-id uint))
   (map-get? satellite-records satellite-id)
@@ -634,6 +646,51 @@
   )
 )
 
+(define-public (create-debris-cleanup-bounty (debris-id uint) (bounty-amount uint))
+  (let ((bounty-id (var-get next-bounty-id)))
+    (begin
+      (asserts! (>= (get-user-balance tx-sender) bounty-amount) err-insufficient-funds)
+      (asserts! (is-some (map-get? debris-reports debris-id)) err-not-found)
+      (map-set user-balances tx-sender (- (get-user-balance tx-sender) bounty-amount))
+      (map-set debris-cleanup-bounties bounty-id
+        {
+          poster: tx-sender,
+          debris-id: debris-id,
+          bounty-amount: bounty-amount,
+          claimed-by: none,
+          completed: false
+        }
+      )
+      (var-set next-bounty-id (+ bounty-id u1))
+      (ok bounty-id)
+    )
+  )
+)
+
+(define-public (claim-debris-cleanup-bounty (bounty-id uint))
+  (let ((bounty (unwrap! (map-get? debris-cleanup-bounties bounty-id) err-bounty-not-found)))
+    (begin
+      (asserts! (is-none (get claimed-by bounty)) err-already-exists)
+      (map-set debris-cleanup-bounties bounty-id
+        (merge bounty {claimed-by: (some tx-sender)})
+      )
+      (ok bounty-id)
+    )
+  )
+)
+
+(define-public (complete-debris-cleanup-bounty (bounty-id uint))
+  (let ((bounty (unwrap! (map-get? debris-cleanup-bounties bounty-id) err-bounty-not-found)))
+    (begin
+      (asserts! (is-eq (some tx-sender) (get claimed-by bounty)) err-not-authorized)
+      (asserts! (not (get completed bounty)) err-already-exists)
+      (map-set debris-cleanup-bounties bounty-id (merge bounty {completed: true}))
+      (map-set user-balances tx-sender (+ (get-user-balance tx-sender) (get bounty-amount bounty)))
+      (ok bounty-id)
+    )
+  )
+)
+
 (define-read-only (get-contract-stats)
   {
     total-satellites: (- (var-get next-satellite-id) u1),
@@ -645,6 +702,11 @@
     total-rentals: (- (var-get next-rental-id) u1),
     rental-marketplace-fee: (var-get rental-marketplace-fee),
     total-auctions: (- (var-get next-auction-id) u1),
-    total-subscriptions: (- (var-get next-subscription-id) u1)
+    total-subscriptions: (- (var-get next-subscription-id) u1),
+    total-bounties: (- (var-get next-bounty-id) u1)
   }
+)
+
+(define-read-only (get-debris-cleanup-bounty (bounty-id uint))
+  (map-get? debris-cleanup-bounties bounty-id)
 )
